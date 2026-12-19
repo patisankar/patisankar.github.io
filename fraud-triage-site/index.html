@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fraud Triage | Mobile-Money Fraud Ranking Case Study</title>
+<style>
+:root{--ink:#1f2933;--mut:#616e7c;--bg:#f7f9fb;--card:#fff;--acc:#2f5d9e;--warn:#b4492d;--line:#dde3ea}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:900px;margin:0 auto;padding:0 22px}
+header{background:linear-gradient(135deg,#17315c,#2f5d9e);color:#fff;padding:56px 0 44px}
+header h1{margin:0 0 6px;font-size:2.3rem}header p.sub{margin:0 0 18px;opacity:.85;font-size:1.1rem}
+header p.lead{max-width:760px;opacity:.95}
+.tags{margin:16px 0;display:flex;flex-wrap:wrap;gap:8px}.tags span{background:rgba(255,255,255,.15);padding:3px 11px;border-radius:99px;font-size:.85rem}
+.btns a{display:inline-block;margin:6px 8px 0 0;padding:9px 18px;border-radius:6px;background:#fff;color:#17315c;text-decoration:none;font-weight:600}
+.btns a.alt{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)}
+section{padding:34px 0;border-bottom:1px solid var(--line)}h2{margin:0 0 12px;font-size:1.5rem}h3{margin:20px 0 6px;font-size:1.1rem}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:20px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}.kpi b{font-size:1.9rem;color:var(--acc);display:block}.kpi small{color:var(--mut)}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:.95rem}th,td{padding:8px 10px;border:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{background:#eef2f7}
+tr.best td{background:#eaf2ff;font-weight:600}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:16px 0}.warn{border-left:4px solid var(--warn)}
+.note{color:var(--mut);font-size:.9rem}img{max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
+input[type=range]{width:100%}.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:14px}
+.out div{background:#eef2f7;border-radius:8px;padding:10px 12px}.out b{font-size:1.5rem;display:block;color:var(--acc)}
+.bar{display:flex;align-items:center;margin:6px 0;gap:10px}.bar span.l{width:190px;font-size:.9rem}.bar div.t{flex:1;background:#e6ebf1;border-radius:4px}.bar div.f{background:var(--acc);color:#fff;padding:2px 8px;border-radius:4px;font-size:.85rem}
+footer{padding:28px 0;color:var(--mut);font-size:.9rem}
+</style></head><body>
+<header><div class="wrap">
+<h1>Fraud Triage</h1>
+<p class="sub">Ranking mobile-money transactions by fraud risk, so a team can choose its review workload</p>
+<p class="lead">Fraud teams cannot review everything. This project trains a model on 6.36 million simulated mobile-money transactions (PaySim) to rank them by risk, then shows what each review workload buys: how much fraud gets caught, and how many flags turn out to be real.</p>
+<div class="tags"><span>XGBoost</span><span>Random Forest</span><span>Logistic Regression</span><span>Time-ordered validation</span><span>PaySim (synthetic)</span></div>
+<div class="btns"><a href="#try">Try the review-capacity slider</a><a class="alt" href="notebooks/04_tuning_and_error_analysis.ipynb">Notebook 4: tuning</a><a class="alt" href="README.md">Project README</a></div>
+</div></header>
+
+<div class="wrap">
+<section><h2>The short version</h2>
+<p>Fraud is rare (0.13% of transactions) and costly. A fraud team has limited analyst time, so the useful question is not "is this transaction fraud?" but "which transactions should we look at first, and how much fraud do we catch if we look at N a day?"</p>
+<div class="kpis">
+<div class="kpi"><b>6.36M</b>transactions analysed<br><small>8,213 fraud (0.13%)</small></div>
+<div class="kpi"><b>72%</b>of fraud caught<br><small>by flagging the top 1% (about 600 a day)</small></div>
+<div class="kpi"><b>31%</b>of those flags are fraud<br><small>the rest are legitimate</small></div>
+<div class="kpi"><b>0.60</b>PR-AUC, best model<br><small>logistic regression baseline: 0.24</small></div>
+</div>
+<p class="note">All results are from the final 15% of the timeline, which the models never saw during training or tuning.</p></section>
+
+<section><h2>The problem</h2>
+<p>Missed fraud is direct loss. Wrongly blocked customers leave. Manual review costs analyst hours. A yes/no model hides these trade-offs and fixes them in code. A risk <em>ranking</em> lets the business decide where to draw the line, and see what that decision buys.</p></section>
+
+<section id="try"><h2>Try it: pick a review workload</h2>
+<p>Drag the slider to choose how many transactions your team can review. Numbers come from the real test period (918,617 transactions, 4,006 fraud, 15.2 days).</p>
+<div class="box">
+<label for="s"><b>Flag the top <span id="pct">1.00</span>% of transactions by risk score</b></label>
+<input id="s" type="range" min="0" max="99" value="19">
+<div class="out">
+<div><b id="perday">-</b>flags to review per day</div>
+<div><b id="caught">-</b>frauds caught (of 4,006)</div>
+<div><b id="recall">-</b>of all fraud caught</div>
+<div><b id="prec">-</b>of flags are real fraud</div>
+</div></div>
+<p class="note">There is no free lunch: from 1% to 5% flagged, recall rises from 72% to 87% while the share of flags that are fraud falls from 31% to 8%. Where to stop depends on the cost of an analyst hour versus the cost of a missed fraud, and PaySim has neither.</p></section>
+
+<section><h2>The data</h2>
+<p><a href="https://www.kaggle.com/datasets/ealaxi/paysim1">PaySim</a> is a simulated mobile-money dataset generated from aggregates of real transaction logs: 6,362,620 rows, five transaction types, one month. It is a single synthetic source. That makes it good for demonstrating a method, and it means these numbers do not tell you how the model would perform on real payments.</p>
+<p>No missing values or duplicate rows were found, so nothing was dropped or imputed. Fraud appears only in <b>TRANSFER</b> (0.77% of those transactions) and <b>CASH_OUT</b> (0.18%), and fraudulent amounts are much larger (median about 441K vs 75K for legitimate).</p>
+<img src="images/transaction_type.png" alt="Fraud by transaction type"></section>
+
+<section><h2>How it was built</h2>
+<h3>Features</h3>
+<p>Transaction amount (log-scaled, because amounts are heavily skewed), hour of day, transaction type, how many earlier transactions the sender and receiver had, and whether the receiver is a merchant. History features count only <em>earlier</em> transactions, never later ones.</p>
+<h3>Train / validation / test, in time order</h3>
+<p>Steps 1&ndash;323 train, 324&ndash;378 choose the decision threshold, 379&ndash;743 test. A random split would let the model learn from the future. Fraud is more common late in the simulation (0.44% in the test period vs 0.08% in training), so the test is harder in some ways and easier in others, and scores are not directly comparable across periods.</p>
+<h3>Four models, tuned fairly</h3>
+<p>Logistic Regression (a simple baseline), Random Forest, scikit-learn Gradient Boosting and XGBoost. Each got a random search over its settings, scored with time-ordered cross-validation inside the training period only: the model is always validated on a later block than it trained on. The score used was PR-AUC, which is meaningful when fraud is this rare (plain accuracy would be 99.9% for a model that flags nothing).</p>
+<div class="box warn"><b>Left out on purpose: account balance columns.</b> With them, tree models score almost perfectly (PR-AUC about 0.9997), but PaySim's documentation says fraud is cancelled in the simulation, so the balances reflect the outcome. A real system would not have that information in advance. Reporting that score would be misleading.</div></section>
+
+<section><h2>Which model, and why</h2>
+<table><tr><th>Model</th><th>Cross-validation PR-AUC</th><th>Test PR-AUC before tuning</th><th>Test PR-AUC after tuning</th></tr>
+<tr class="best"><td>XGBoost</td><td>0.425</td><td>0.569</td><td>0.596</td></tr>
+<tr><td>Gradient Boosting</td><td>0.406</td><td>0.574</td><td>0.593</td></tr>
+<tr><td>Random Forest</td><td>0.355</td><td>0.533</td><td>0.553</td></tr>
+<tr><td>Logistic Regression</td><td>0.107</td><td>0.186</td><td>0.236</td></tr></table>
+<h3>What this tells us</h3>
+<ul>
+<li><b>The model type mattered far more than tuning.</b> Moving from Logistic Regression to a boosted-tree model added about 0.35 PR-AUC. Tuning added 0.02&ndash;0.03. Fraud depends on combinations (type, amount and hour together), which a linear model cannot represent.</li>
+<li><b>XGBoost and Gradient Boosting are effectively tied</b> (0.596 vs 0.593 on test; cross-validation folds vary by about 0.03). XGBoost was chosen for its slightly higher cross-validation score and its extra regularization controls, not because it is clearly better.</li>
+<li><b>Less class re-weighting worked better.</b> Mean cross-validation PR-AUC was 0.419 when weighting fraud at 1% of the usual "balance the classes" setting, 0.408 at 10%, and 0.381 at 50%. Larger <code>min_child_weight</code> (a regularization setting) also helped, up to 50, the largest value tried, so the best value may be higher. The search was 25 random configurations, so it is not exhaustive.</li>
+</ul></section>
+
+<section><h2>Where the model fails</h2>
+<p>At the threshold chosen on validation data, XGBoost catches 44% of fraud at 74% precision. Recall depends heavily on transaction size. Among test-period frauds, split into five equal groups by amount:</p>
+<div id="bars"></div>
+<p>The smallest 40% of frauds look like ordinary transfers on these features and are mostly missed. Recall was similar for TRANSFER (41%) and CASH_OUT (47%) and held steady across the three parts of the test period (47%, 41%, 43%). Closing the small-amount gap probably needs information PaySim does not contain.</p>
+<img src="images/tuned_pr_and_scores.png" alt="Score distribution and precision-recall curves for tuned models"></section>
+
+<section><h2>What a team could do with this</h2>
+<ul>
+<li>Auto-decline or fast-track the very top of the ranking. The top 0.1% (60 a day) is 97% fraud but only 22% of all fraud.</li>
+<li>Send the next band to analysts, sized to their capacity using the slider above.</li>
+<li>Approve the rest, and accept that small-amount fraud will mostly slip through with this feature set.</li>
+</ul>
+<p class="note">These are illustrations of how to use a ranking, not a tuned policy. A real cutoff needs actual review costs and fraud losses.</p></section>
+
+<section><h2>Limitations and next steps</h2>
+<ul>
+<li>Synthetic data, one source, no device, location or customer-history signals.</li>
+<li>Fraud prevalence shifts over the simulation, so a threshold fixed on early data will not hold. Probabilities should be recalibrated before any real use.</li>
+<li>Next: cost-based cutoffs, richer history features aimed at small-amount fraud, and validation on a different dataset.</li>
+</ul></section>
+
+<section><h2>Explore the project</h2>
+<ul>
+<li><a href="notebooks/01_eda.ipynb">Notebook 1: exploratory analysis</a></li>
+<li><a href="notebooks/02_preparation_features.ipynb">Notebook 2: data preparation and features</a></li>
+<li><a href="notebooks/03_modeling_evaluation.ipynb">Notebook 3: baseline models</a></li>
+<li><a href="notebooks/04_tuning_and_error_analysis.ipynb">Notebook 4: tuning, final model, error analysis</a></li>
+</ul>
+<p class="note">Built with Python, pandas, scikit-learn, XGBoost and matplotlib.</p></section>
+</div>
+<footer><div class="wrap">Author: your name &middot; Contact: your email</div></footer>
+
+<script>
+const C = {"total": 918617, "fraud": 4006, "days": 15.2, "pts": [[0.05, 30, 458, 0.1143, 0.9978], [0.1, 60, 894, 0.2232, 0.9739], [0.15, 91, 1299, 0.3243, 0.9434], [0.2, 121, 1568, 0.3914, 0.8536], [0.25, 151, 1733, 0.4326, 0.7548], [0.3, 181, 1875, 0.468, 0.6806], [0.35, 211, 2021, 0.5045, 0.6286], [0.4, 242, 2127, 0.531, 0.5789], [0.45, 272, 2231, 0.5569, 0.5398], [0.5, 302, 2294, 0.5726, 0.4995], [0.55, 332, 2364, 0.5901, 0.4679], [0.6, 362, 2426, 0.6056, 0.4402], [0.65, 393, 2502, 0.6246, 0.419], [0.7, 423, 2569, 0.6413, 0.3995], [0.75, 453, 2635, 0.6578, 0.3825], [0.8, 483, 2668, 0.666, 0.3631], [0.85, 513, 2726, 0.6805, 0.3491], [0.9, 544, 2782, 0.6945, 0.3365], [0.95, 574, 2836, 0.7079, 0.325], [1.0, 604, 2874, 0.7174, 0.3129], [1.05, 634, 2916, 0.7279, 0.3023], [1.1, 664, 2956, 0.7379, 0.2926], [1.15, 695, 2988, 0.7459, 0.2828], [1.2, 725, 3012, 0.7519, 0.2732], [1.25, 755, 3037, 0.7581, 0.2645], [1.3, 785, 3063, 0.7646, 0.2565], [1.35, 815, 3091, 0.7716, 0.2493], [1.4, 846, 3115, 0.7776, 0.2422], [1.45, 876, 3146, 0.7853, 0.2362], [1.5, 906, 3173, 0.7921, 0.2303], [1.55, 936, 3203, 0.7996, 0.225], [1.6, 966, 3229, 0.806, 0.2197], [1.65, 997, 3244, 0.8098, 0.214], [1.7, 1027, 3256, 0.8128, 0.2085], [1.75, 1057, 3267, 0.8155, 0.2032], [1.8, 1087, 3275, 0.8175, 0.1981], [1.85, 1117, 3287, 0.8205, 0.1934], [1.9, 1148, 3295, 0.8225, 0.1888], [1.95, 1178, 3305, 0.825, 0.1845], [2.0, 1208, 3320, 0.8288, 0.1807], [2.05, 1238, 3327, 0.8305, 0.1767], [2.1, 1268, 3336, 0.8328, 0.1729], [2.15, 1299, 3347, 0.8355, 0.1695], [2.2, 1329, 3355, 0.8375, 0.166], [2.25, 1359, 3361, 0.839, 0.1626], [2.3, 1389, 3363, 0.8395, 0.1592], [2.35, 1419, 3371, 0.8415, 0.1562], [2.4, 1450, 3376, 0.8427, 0.1531], [2.45, 1480, 3378, 0.8432, 0.1501], [2.5, 1510, 3380, 0.8437, 0.1472], [2.55, 1540, 3386, 0.8452, 0.1446], [2.6, 1570, 3393, 0.847, 0.1421], [2.65, 1601, 3396, 0.8477, 0.1395], [2.7, 1631, 3399, 0.8485, 0.137], [2.75, 1661, 3405, 0.85, 0.1348], [2.8, 1691, 3407, 0.8505, 0.1325], [2.85, 1721, 3408, 0.8507, 0.1302], [2.9, 1752, 3409, 0.851, 0.128], [2.95, 1782, 3411, 0.8515, 0.1259], [3.0, 1812, 3413, 0.852, 0.1238], [3.05, 1842, 3418, 0.8532, 0.122], [3.1, 1872, 3424, 0.8547, 0.1202], [3.15, 1903, 3424, 0.8547, 0.1183], [3.2, 1933, 3428, 0.8557, 0.1166], [3.25, 1963, 3430, 0.8562, 0.1149], [3.3, 1993, 3431, 0.8565, 0.1132], [3.35, 2023, 3433, 0.857, 0.1116], [3.4, 2054, 3435, 0.8575, 0.11], [3.45, 2084, 3443, 0.8595, 0.1086], [3.5, 2114, 3447, 0.8605, 0.1072], [3.55, 2144, 3450, 0.8612, 0.1058], [3.6, 2174, 3452, 0.8617, 0.1044], [3.65, 2205, 3455, 0.8625, 0.103], [3.7, 2235, 3455, 0.8625, 0.1017], [3.75, 2265, 3460, 0.8637, 0.1004], [3.8, 2295, 3463, 0.8645, 0.0992], [3.85, 2325, 3463, 0.8645, 0.0979], [3.9, 2356, 3464, 0.8647, 0.0967], [3.95, 2386, 3468, 0.8657, 0.0956], [4.0, 2416, 3470, 0.8662, 0.0944], [4.05, 2446, 3470, 0.8662, 0.0933], [4.1, 2476, 3473, 0.8669, 0.0922], [4.15, 2507, 3474, 0.8672, 0.0911], [4.2, 2537, 3475, 0.8674, 0.0901], [4.25, 2567, 3476, 0.8677, 0.089], [4.3, 2597, 3476, 0.8677, 0.088], [4.35, 2627, 3478, 0.8682, 0.087], [4.4, 2658, 3479, 0.8684, 0.0861], [4.45, 2688, 3480, 0.8687, 0.0851], [4.5, 2718, 3482, 0.8692, 0.0842], [4.55, 2748, 3483, 0.8694, 0.0833], [4.6, 2778, 3489, 0.8709, 0.0826], [4.65, 2809, 3491, 0.8714, 0.0817], [4.7, 2839, 3491, 0.8714, 0.0809], [4.75, 2869, 3493, 0.8719, 0.0801], [4.8, 2899, 3496, 0.8727, 0.0793], [4.85, 2929, 3497, 0.8729, 0.0785], [4.9, 2960, 3500, 0.8737, 0.0778], [4.95, 2990, 3502, 0.8742, 0.077], [5.0, 3020, 3502, 0.8742, 0.0762]]};
+const s = document.getElementById('s'); s.max = C.pts.length-1;
+function upd(){const p=C.pts[+s.value];
+ document.getElementById('pct').textContent=p[0].toFixed(2);
+ document.getElementById('perday').textContent=p[1].toLocaleString();
+ document.getElementById('caught').textContent=p[2].toLocaleString();
+ document.getElementById('recall').textContent=Math.round(p[3]*100)+'%';
+ document.getElementById('prec').textContent=Math.round(p[4]*100)+'%';}
+s.addEventListener('input',upd); s.value = C.pts.findIndex(p=>p[0]===1); upd();
+const bins=[["Smallest fifth (median ~44K)",22.7],["2nd (median ~177K)",24.1],["3rd (median ~460K)",28.8],["4th (median ~1.2M)",64.1],["Largest fifth (median ~5.0M)",79.3]];
+document.getElementById('bars').innerHTML=bins.map(b=>`<div class="bar"><span class="l">${b[0]}</span><div class="t"><div class="f" style="width:${b[1]}%">${b[1]}% caught</div></div></div>`).join('');
+</script></body></html>
